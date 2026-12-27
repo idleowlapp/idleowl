@@ -118,9 +118,9 @@ The tests don't cover these:
 2. Push a tag with that version, such as `v1.6.0`.
 3. GitHub Actions checks the tag, runs CI and drafts a source-only release. Review its notes and publish it.
 
-- [ ] Configurable lock timeout.
 ## To do
 
+- [ ] Configurable lock timeout.
 - [ ] Global keyboard shortcut as toggle.
 - [ ] A Homebrew tap that builds from source.
 - [ ] Review whether agents can work with the app. i.e. turn it on/off on schedule, etc.
