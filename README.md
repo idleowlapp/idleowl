@@ -118,6 +118,7 @@ The tests don't cover these:
 
 ## To do
 
+- [ ] Global keyboard shortcut as toggle.
 - [ ] A Homebrew tap that builds from source.
 - [ ] Review whether agents can work with the app. i.e. turn it on/off on schedule, etc.
 - [ ] Give the menu a personality. It doesn't have to be a bland default macOS style.
