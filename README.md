@@ -118,6 +118,7 @@ The tests don't cover these:
 2. Push a tag with that version, such as `v1.6.0`.
 3. GitHub Actions checks the tag, runs CI and drafts a source-only release. Review its notes and publish it.
 
+- [ ] Configurable lock timeout.
 ## To do
 
 - [ ] Global keyboard shortcut as toggle.
