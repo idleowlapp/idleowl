@@ -54,7 +54,7 @@ Dimming is off by default. Enabled in the panel, it dims the displays to 30% aft
 
 The displays don't dim while another app keeps them on, as browsers and players do during videos and calls. Once it's done, the full delay starts again.
 
-**Preview Dimming** shows how it looks after 1.5 seconds without input, whatever the settings.
+**Preview Dimming** shows at once how it looks, whatever the settings, until the next input. For the first two seconds only a key or a click ends it, so the mouse can still move after the click.
 
 ### The badge
 
@@ -120,6 +120,8 @@ The tests don't cover these:
 
 ## To do
 
+- [ ] Simplify the menu so that it only shows the toggle, status and list of settings, about and quit and add a new Settings button, that opens full settings.
+- [ ] Mockup a fancy settings app window with explanations, and feature toggles with settings in columns.
 - [ ] Configurable lock timeout.
 - [ ] Global keyboard shortcut as toggle.
 - [ ] A Homebrew tap that builds from source.
