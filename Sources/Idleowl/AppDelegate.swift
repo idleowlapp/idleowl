@@ -53,8 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activity.idleTimeChanged = { [weak self] idleSeconds in
             self?.displayDimming.evaluate(idleSeconds: idleSeconds)
         }
-        activity.userDidInteract = { [weak self] in
-            self?.displayDimming.userDidInteract()
+        activity.userDidInteract = { [weak self] isDeliberate in
+            self?.displayDimming.userDidInteract(isDeliberate: isDeliberate)
         }
         displayDimming.awaitingInputChanged = { [weak self] isAwaitingInput in
             self?.activity.isAwaitingInput = isAwaitingInput
@@ -305,8 +305,8 @@ extension AppDelegate: PanelContentDelegate {
         AppLog.log(.app, "Preview Dimming chosen from panel")
         panel.close()
         activity.noteUserActivity()
-        displayDimming.preview { [weak self] in
-            self?.presentError(
+        if !displayDimming.preview() {
+            presentError(
                 title: "Display Dimming Unavailable",
                 message: "Idleowl could not control the brightness of any connected display. Some external displays do not expose brightness control to macOS."
             )

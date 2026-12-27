@@ -11,7 +11,8 @@ final class DisplayDimmingController {
     static let availableDelayMinutes = [1, 2, 5, 10, 15, 30, 60]
     private static let defaultDelayMinutes = 10
     private static let brightnessRange = 0.01...1.0
-    private static let previewDelay: TimeInterval = 1.5
+    /// How long a preview stays whatever the mouse does: a hand still moves it after the click.
+    private static let previewGracePeriod: TimeInterval = 2
 
     private let defaults: UserDefaults
     private let dimmer: DisplayDimmer
@@ -19,12 +20,11 @@ final class DisplayDimmingController {
     private let uptime: () -> TimeInterval
 
     private var isNoSleepActive = false
-    private var isPreviewing = false
+    /// When the preview began, or nil without one.
+    private var previewBeganAt: TimeInterval?
     private var displayActivity: DisplayActivity?
     private var displayActivityEndedAt: TimeInterval?
     private var hasReportedDimFailure = false
-    private var previewTimer: Timer?
-    private var previewFailure: (() -> Void)?
 
     var dimmedStateChanged: ((Bool) -> Void)?
     /// Called when `isAwaitingInput` changes.
@@ -93,7 +93,7 @@ final class DisplayDimmingController {
 
     var isDimmed: Bool { dimmer.isDimmed }
 
-    /// Whether the user's next input matters: it restores the brightness, or puts off a preview.
+    /// Whether the user's next input matters: it restores the brightness.
     private(set) var isAwaitingInput = false {
         didSet {
             if isAwaitingInput != oldValue { awaitingInputChanged?(isAwaitingInput) }
@@ -110,7 +110,7 @@ final class DisplayDimmingController {
 
     /// Dims once there has been no input, nor anything keeping the displays on, for the chosen delay.
     func evaluate(idleSeconds: TimeInterval) {
-        guard !isPreviewing, previewTimer == nil else { return }
+        guard previewBeganAt == nil else { return }
         guard isNoSleepActive, isEnabled else {
             forgetDisplayActivity()
             restore(reason: "dimming not active")
@@ -136,19 +136,22 @@ final class DisplayDimmingController {
         dim()
     }
 
-    func userDidInteract() {
-        if previewTimer != nil {
-            schedulePreview()
-        } else {
-            restore(reason: "user input")
-        }
+    /// `isDeliberate` is whether it was surely a key or a click, not just a move of the mouse.
+    func userDidInteract(isDeliberate: Bool) {
+        if !isDeliberate, let previewBeganAt, uptime() - previewBeganAt < Self.previewGracePeriod { return }
+        restore(reason: "user input")
     }
 
-    func preview(onFailure: @escaping () -> Void) {
-        AppLog.log(.dimming, "Preview requested; dimming in \(Self.previewDelay) s without input")
-        previewFailure = onFailure
-        schedulePreview()
-        isAwaitingInput = true
+    /// Dims at once, whatever the settings, until there's input. Returns whether any display could be dimmed.
+    func preview() -> Bool {
+        AppLog.log(.dimming, "Preview requested; mouse moves ignored for \(Int(Self.previewGracePeriod)) s")
+        dim()
+        guard isDimmed else {
+            AppLog.log(.dimming, "Preview failed: no controllable display")
+            return false
+        }
+        previewBeganAt = uptime()
+        return true
     }
 
     /// A display was connected, disconnected or changed.
@@ -164,13 +167,7 @@ final class DisplayDimmingController {
     }
 
     func restore(reason: String) {
-        if let previewTimer {
-            AppLog.log(.dimming, "Preview cancelled (\(reason))")
-            previewTimer.invalidate()
-        }
-        previewTimer = nil
-        previewFailure = nil
-        isPreviewing = false
+        previewBeganAt = nil
         hasReportedDimFailure = false
         if isDimmed {
             let total = dimmer.remembered.count
@@ -201,28 +198,6 @@ final class DisplayDimmingController {
             + "to \(dimBrightness.percentText) (remembered: \(remembered))")
         isAwaitingInput = true
         dimmedStateChanged?(true)
-    }
-
-    private func schedulePreview() {
-        previewTimer?.invalidate()
-        previewTimer = .onMain(after: Self.previewDelay) { [weak self] in
-            self?.showPreview()
-        }
-    }
-
-    func showPreview() {
-        previewTimer?.invalidate()
-        previewTimer = nil
-        let failure = previewFailure
-        previewFailure = nil
-
-        dim()
-        isPreviewing = isDimmed
-        isAwaitingInput = isDimmed
-        if !isDimmed {
-            AppLog.log(.dimming, "Preview failed: no controllable display")
-            failure?()
-        }
     }
 
     // MARK: - Display activity

@@ -4,10 +4,10 @@
   const $ = (id) => document.getElementById(id);
 
   // The app's own choices: ActivityController.availableIntervalMinutes and
-  // DisplayDimmingController.availableDelayMinutes and previewDelay.
+  // DisplayDimmingController.availableDelayMinutes and previewGracePeriod.
   const INTERVALS = [1, 2, 3, 4, 5, 10, 15];
   const DELAYS = [1, 2, 5, 10, 15, 30, 60];
-  const PREVIEW_DELAY = 1500;
+  const PREVIEW_GRACE_PERIOD = 2000;
 
   /** How long the display shows a change of the brightness or of the notifications. */
   const LOOK = 3500;
@@ -18,9 +18,10 @@
     document.createElementNS("http://www.w3.org/2000/svg", "g")
   ), "monitor");
 
-  /** "bright", "waiting" for a preview, "preview" until there is input, or "look" for a while. */
+  /** "bright", "preview" until there is input, or "look" for a while. */
   let mode = "bright";
   let timer = null;
+  let previewBegan = 0;
   let pointer = null;
 
   const isDimmed = () => mode === "preview" || mode === "look";
@@ -51,26 +52,27 @@
   }
 
   function preview() {
-    enter("waiting", { after: PREVIEW_DELAY, then: () => {
-      enter("preview");
-      say(`Dimmed to ${percent()}. Move the mouse, tap or press a key to get the brightness back.`);
-    } });
-    say("Now leave the mouse alone for a moment…");
+    enter("preview");
+    previewBegan = performance.now();
+    say(`Dimmed to ${percent()}. Move the mouse, tap or press a key to get the brightness back.`);
   }
 
   function userDidInteract() {
-    if (mode === "waiting") preview();
-    else if (mode === "preview") brighten("Everything is back as it was.");
+    if (mode === "preview") brighten("Everything is back as it was.");
   }
 
   // MARK: Input, which matters only during a preview
 
+  // At first only a key or a click counts: a hand still moves the mouse after the click.
+  const isMoveIgnored = () => performance.now() - previewBegan < PREVIEW_GRACE_PERIOD;
+
   addEventListener("pointermove", (event) => {
-    if (mode !== "waiting" && mode !== "preview") return;
+    if (mode !== "preview" || isMoveIgnored()) return;
     pointer ??= { x: event.clientX, y: event.clientY };
     if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > STILL_ENOUGH) userDidInteract();
   });
-  for (const type of ["pointerdown", "keydown", "wheel"]) {
+  addEventListener("wheel", () => { if (!isMoveIgnored()) userDidInteract(); }, { passive: true, capture: true });
+  for (const type of ["pointerdown", "keydown"]) {
     addEventListener(type, userDidInteract, { passive: true, capture: true });
   }
 

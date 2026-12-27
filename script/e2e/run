@@ -310,7 +310,10 @@ scenario_badges() {
   sleep 2 # its icon comes into the Dock
   open_panel
   click_control "Preview Dimming"
+  # At once: after 2 s a move ends the preview.
+  move_to $((WW / 2)) $((WH / 2))
   check "dimmed" wait_for 5 log_since "Dimmed 1 display(s) to 30%"
+  check "a move right after the click let be" not_logged_since "Restored brightness"
 
   step "the Dock's badges are shown over the display"
   sleep 3 # past a look at the Dock, every 2 s

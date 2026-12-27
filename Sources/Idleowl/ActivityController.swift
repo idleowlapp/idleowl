@@ -56,7 +56,8 @@ final class ActivityController {
 
     var accessibilityChanged: (() -> Void)?
     var idleTimeChanged: ((TimeInterval) -> Void)?
-    var userDidInteract: (() -> Void)?
+    /// Called at the user's input, with whether it was surely a key or a click. The idle clock doesn't tell.
+    var userDidInteract: ((_ isDeliberate: Bool) -> Void)?
 
     /// Whether something, such as dimmed displays, waits for the user's next input.
     var isAwaitingInput = false {
@@ -129,7 +130,7 @@ final class ActivityController {
 
     /// For input the app takes itself, such as a click on its icon.
     func noteUserActivity() {
-        recordUserActivity(at: system.uptime())
+        recordUserActivity(at: system.uptime(), isDeliberate: true)
     }
 
     func poll() {
@@ -169,7 +170,7 @@ final class ActivityController {
         guard needsIdleClock else { return }
         let observedActivity = system.uptime() - system.idleSeconds()
         if observedActivity > lastActivity + Self.idleClockSlack {
-            recordUserActivity(at: observedActivity)
+            recordUserActivity(at: observedActivity, isDeliberate: false)
         }
     }
 
@@ -178,6 +179,15 @@ final class ActivityController {
             return event.subtype.rawValue == mediaKeySubtype
         }
         return event.cgEvent?.getIntegerValueField(.eventSourceUserData) != syntheticEventMarker
+    }
+
+    /// Whether the user's input is a key or a click. Moving a mouse or a finger on a trackpad can also
+    /// scroll a little, so that doesn't count, nor does letting go of a button.
+    static func isDeliberate(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .keyDown, .flagsChanged, .systemDefined, .leftMouseDown, .rightMouseDown, .otherMouseDown: true
+        default: false
+        }
     }
 
     static func postStationaryMouseMove() -> CGPoint? {
@@ -229,10 +239,10 @@ final class ActivityController {
 
     private func handle(_ event: NSEvent) {
         guard Self.isUserInput(event) else { return }
-        recordUserActivity(at: system.uptime())
+        recordUserActivity(at: system.uptime(), isDeliberate: Self.isDeliberate(event))
     }
 
-    private func recordUserActivity(at uptime: TimeInterval) {
+    private func recordUserActivity(at uptime: TimeInterval, isDeliberate: Bool) {
         let idleBefore = uptime - lastUserActivity
         // While input isn't observed, the time since the last of it isn't known.
         if isObservingInput, idleBefore >= Self.loggedIdleThreshold {
@@ -240,6 +250,6 @@ final class ActivityController {
         }
         lastUserActivity = uptime
         lastActivity = uptime
-        userDidInteract?()
+        userDidInteract?(isDeliberate)
     }
 }

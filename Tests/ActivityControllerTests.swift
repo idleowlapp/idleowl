@@ -47,6 +47,7 @@ private enum ActivityControllerTests {
         seesInputOnTheLockScreen()
         observesOnlyWhenNeeded()
         tellsItsOwnEventFromInput()
+        tellsKeysAndClicksFromMoves()
         print("ActivityControllerTests passed")
     }
 
@@ -124,7 +125,7 @@ private enum ActivityControllerTests {
         let fake = FakeSystem()
         let activity = ActivityController(defaults: settings(), system: fake.system)
         var interactions = 0
-        activity.userDidInteract = { interactions += 1 }
+        activity.userDidInteract = { _ in interactions += 1 }
         activity.start()
         fake.now += 240
         activity.poll()
@@ -149,7 +150,7 @@ private enum ActivityControllerTests {
         let fake = FakeSystem()
         let activity = ActivityController(defaults: settings(), system: fake.system)
         var interactions = 0
-        activity.userDidInteract = { interactions += 1 }
+        activity.userDidInteract = { _ in interactions += 1 }
         activity.start()
         fake.now += 5
         fake.lastInput = fake.now
@@ -195,6 +196,22 @@ private enum ActivityControllerTests {
 
         precondition(ActivityController.isUserInput(systemEvent(subtype: 8)), "A volume key is input")
         precondition(!ActivityController.isUserInput(systemEvent(subtype: 7)))
+    }
+
+    private static func tellsKeysAndClicksFromMoves() {
+        func isDeliberate(_ event: CGEvent?) -> Bool {
+            ActivityController.isDeliberate(NSEvent(cgEvent: event!)!)
+        }
+        func mouse(_ type: CGEventType) -> CGEvent? {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .left)
+        }
+        precondition(isDeliberate(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)))
+        precondition(isDeliberate(mouse(.leftMouseDown)))
+        precondition(!isDeliberate(mouse(.leftMouseUp)), "The end of the click that chose a preview")
+        precondition(!isDeliberate(mouse(.mouseMoved)))
+        precondition(!isDeliberate(CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0
+        )))
     }
 
     private static func systemEvent(subtype: Int16) -> NSEvent {

@@ -74,7 +74,7 @@ private enum DisplayDimmingControllerTests {
         fixture.dimming.evaluate(idleSeconds: 60)
         fixture.dimming.evaluate(idleSeconds: 65)
         precondition(fixture.displays.connected == [1: 0.3, 2: 0.3])
-        fixture.dimming.userDidInteract()
+        fixture.dimming.userDidInteract(isDeliberate: false)
         precondition(fixture.displays.connected == [1: 0.8, 2: 0.55], "Each gets its own brightness back")
         precondition(fixture.dimmedStates == [true, false])
         precondition(fixture.awaitingStates == [true, false])
@@ -99,7 +99,7 @@ private enum DisplayDimmingControllerTests {
         let fixture = Fixture([1: 0.1, 2: 0.8])
         fixture.dimming.evaluate(idleSeconds: 60)
         precondition(fixture.displays.connected == [1: 0.1, 2: 0.3])
-        fixture.dimming.userDidInteract()
+        fixture.dimming.userDidInteract(isDeliberate: false)
         precondition(fixture.displays.connected == [1: 0.1, 2: 0.8])
     }
 
@@ -135,7 +135,7 @@ private enum DisplayDimmingControllerTests {
         precondition(fixture.displays.connected[3] == 0.3, "One connected while dimmed is dimmed too")
 
         fixture.displays.unplug(2)
-        fixture.dimming.userDidInteract()
+        fixture.dimming.userDidInteract(isDeliberate: false)
         precondition(fixture.displays.connected == [1: 0.8, 3: 0.9])
         fixture.displays.plugIn(2)
         precondition(fixture.displays.connected[2] == 0.3)
@@ -146,21 +146,23 @@ private enum DisplayDimmingControllerTests {
     private static func previews() {
         let fixture = Fixture(settings: ["displayDimmingEnabled": false])
         fixture.dimming.setNoSleepActive(false)
-        fixture.dimming.preview { preconditionFailure("It can dim") }
-        precondition(fixture.dimming.isAwaitingInput)
-        fixture.dimming.userDidInteract()
-        precondition(fixture.dimming.isAwaitingInput, "Input before it dims puts it off")
-        fixture.dimming.showPreview()
-        precondition(fixture.dimming.isDimmed)
+        precondition(fixture.dimming.preview())
+        precondition(fixture.dimming.isDimmed && fixture.dimming.isAwaitingInput, "It dims at once")
+        fixture.now += 1.9
+        fixture.dimming.userDidInteract(isDeliberate: false)
+        fixture.dimming.evaluate(idleSeconds: 0)
+        precondition(fixture.dimming.isDimmed, "The mouse may still move after the click")
+        fixture.now += 0.1
         fixture.dimming.evaluate(idleSeconds: 0)
         precondition(fixture.dimming.isDimmed, "It stays until there's input")
-        fixture.dimming.userDidInteract()
+        fixture.dimming.userDidInteract(isDeliberate: false)
         precondition(!fixture.dimming.isDimmed && !fixture.dimming.isAwaitingInput)
 
+        precondition(fixture.dimming.preview())
+        fixture.dimming.userDidInteract(isDeliberate: true)
+        precondition(!fixture.dimming.isDimmed, "A key or a click ends it at any time")
+
         let none = Fixture([:])
-        var failures = 0
-        none.dimming.preview { failures += 1 }
-        none.dimming.showPreview()
-        precondition(failures == 1 && !none.dimming.isAwaitingInput)
+        precondition(!none.dimming.preview() && !none.dimming.isAwaitingInput)
     }
 }
