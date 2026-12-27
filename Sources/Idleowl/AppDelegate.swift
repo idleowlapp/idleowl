@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let accessibility = AccessibilityController()
     private let displayDimming: DisplayDimmingController
     private let badgeOverlay = BadgeOverlayController()
+    private let screenLock = ScreenLockMonitor()
     private var terminationSignal: (any DispatchSourceSignal)?
 
     private var isEnabled = false
@@ -31,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configureStatusItem()
         updateStatusItem()
         observeTerminationSignal()
+        observeScreenLock()
         DebugSupport.start(statusItem: statusItem)
     }
 
@@ -64,6 +66,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.badgeOverlay.stop()
             }
         }
+    }
+
+    private func observeScreenLock() {
+        screenLock.changed = { [weak self] isLocked in
+            self?.activity.isScreenLocked = isLocked
+            // Someone is there to unlock it, if only with a watch.
+            if !isLocked { self?.activity.noteUserActivity() }
+            self?.badgeOverlay.screenLockChanged(isLocked: isLocked)
+        }
+        screenLock.start()
+        activity.isScreenLocked = screenLock.isLocked
+        badgeOverlay.screenLockChanged(isLocked: screenLock.isLocked)
     }
 
     /// Quits on `kill` as from the menu. The default would leave the displays dimmed.

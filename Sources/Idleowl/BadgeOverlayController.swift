@@ -1,6 +1,7 @@
 import AppKit
 
-/// Shows the total of the Dock's badges over each display while the displays are dimmed.
+/// Shows the total of the Dock's badges over each display while the displays are dimmed, and above the
+/// lock screen while the screen is locked, if this macOS lets it.
 final class BadgeOverlayController {
     private static let countPollInterval: TimeInterval = 2
     private static let placementInterval: ClosedRange<TimeInterval> = 4.5...5.5
@@ -11,6 +12,10 @@ final class BadgeOverlayController {
     private var placementTimer: Timer?
     private var overlays: [CGDirectDisplayID: RandomBadgeOverlay] = [:]
     private var currentBadgeCount = DockBadgeCount.zero
+    private var isScreenLocked = false
+    /// Where the overlays are while the screen is locked. Nil otherwise, or if this macOS has no such place.
+    private var lockScreenSpace: LockScreenSpace?
+    private var hasTriedLockScreenSpace = false
 
     func start() {
         guard countTimer == nil else { return }
@@ -34,12 +39,26 @@ final class BadgeOverlayController {
         placementTimer?.invalidate()
         placementTimer = nil
         currentBadgeCount = .zero
-        reconcileOverlays()
+        closeOverlays()
     }
 
     /// A display was connected, disconnected or changed.
     func displaysChanged() {
         reconcileOverlays()
+    }
+
+    /// The overlays are made anew: one can't be put back from the lock screen's space where it was.
+    func screenLockChanged(isLocked: Bool) {
+        isScreenLocked = isLocked
+        closeOverlays()
+        reconcileOverlays()
+    }
+
+    private func closeOverlays() {
+        overlays.values.forEach { $0.close() }
+        overlays = [:]
+        lockScreenSpace = nil
+        hasTriedLockScreenSpace = false
     }
 
     private func refreshBadgeCount() {
@@ -69,12 +88,31 @@ final class BadgeOverlayController {
         if currentBadgeCount.minimum > 0 {
             for screen in NSScreen.screens {
                 guard let displayID = screen.displayID else { continue }
-                let overlay = closing.removeValue(forKey: displayID) ?? RandomBadgeOverlay()
+                let existing = closing.removeValue(forKey: displayID)
+                let overlay = existing ?? RandomBadgeOverlay()
                 overlay.show(currentBadgeCount.displayText, on: screen.frame)
                 overlays[displayID] = overlay
+                if existing == nil, isScreenLocked { raiseAboveLockScreen(overlay, on: displayID) }
             }
         }
         closing.values.forEach { $0.close() }
+    }
+
+    /// Without a place above the lock screen, the overlay stays under it, as any other window.
+    private func raiseAboveLockScreen(_ overlay: RandomBadgeOverlay, on displayID: CGDirectDisplayID) {
+        if !hasTriedLockScreenSpace {
+            hasTriedLockScreenSpace = true
+            do {
+                lockScreenSpace = try LockScreenSpace()
+            } catch {
+                AppLog.log(.badges, "Badges stay under the lock screen: "
+                    + "\((error as? SkyLight.Unavailable)?.reason ?? "\(error)")")
+            }
+        }
+        guard let lockScreenSpace else { return }
+        AppLog.log(.badges, overlay.move(to: lockScreenSpace)
+            ? "Badge overlay raised above the lock screen on display \(displayID)"
+            : "Badge overlay stays under the lock screen on display \(displayID): macOS didn't move it")
     }
 
     private func scheduleNextPlacement() {
@@ -169,6 +207,10 @@ private final class RandomBadgeOverlay {
             relocate()
         }
         panel.orderFrontRegardless()
+    }
+
+    func move(to space: LockScreenSpace) -> Bool {
+        space.add(panel)
     }
 
     func close() {

@@ -25,7 +25,7 @@ source script/e2e/config.sh
 source script/e2e/kit/e2e.sh
 
 # Every scenario, in the order they run.
-scenarios=(launch toggle panel settings idle activity badges no-brightness quit)
+scenarios=(launch toggle panel settings idle activity badges lock no-brightness quit)
 db_name=settings.plist
 
 # The app, its settings and log in the scenario's folder: the kit runs it in the background, its
@@ -36,7 +36,7 @@ start_app() {
   case $scenario in
   no-brightness) options=(IDLEOWL_SIMULATED_BRIGHTNESS=0) ;;
   # Dims after 5 s without input (1 "minute"), and posts the keep-awake event after 20 (4).
-  idle | activity)
+  idle | activity | lock)
     options+=(IDLEOWL_SECONDS_PER_MINUTE=5)
     defaults write "$dir/settings" displayDimmingEnabled -bool true
     defaults write "$dir/settings" displayDimmingDelayMinutes -int 1
@@ -67,6 +67,7 @@ log_noise=' at -?[0-9]+,-?[0-9]+$'
 
 after_scenario() {
   local file
+  ! screen_locked || unlock_screen
   for file in "$dir"/*.pid; do
     [[ "$file" == */app.pid ]] || kill "$(cat "$file")" 2>/dev/null
   done
@@ -124,6 +125,26 @@ unified_log_has() { # <category> <text>
   /usr/bin/log show --last 2m --style compact \
     --predicate "subsystem == \"app.idleowl\" AND processID == $app_pid" |
     grep -F -- "app.idleowl:$1] " | grep -F -- "$2" >/dev/null
+}
+
+screen_locked() { ioreg -n Root -d1 -a | grep CGSSessionScreenIsLocked >/dev/null; } # no -q: see log_since
+# As macOS does it on its own: the shortcut would be input.
+lock_screen() {
+  osascript -l JavaScript -e "ObjC.import('Foundation');
+    \$.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/login.framework').load;
+    ObjC.bindFunction('SACLockScreenImmediate', ['int', []]); \$.SACLockScreenImmediate()" >/dev/null
+}
+# Whether a password field keeps what's typed from other apps.
+secure_input() { ioreg -l -w 0 | grep kCGSSessionSecureInputPID >/dev/null; }
+screen_unlocked() { ! screen_locked; }
+# Up to 3 tries, as vm-e2e has: the first keys can be lost while the lock screen wakes.
+unlock_screen() {
+  local try
+  for try in 1 2 3; do
+    script/e2e/kit/unlock.command >/dev/null 2>&1
+    wait_for 5 screen_unlocked && return
+  done
+  return 1
 }
 
 # MARK: Scenarios
@@ -315,6 +336,55 @@ scenario_badges() {
   drive session key $KEY_SHIFT
   check "restored" wait_for 3 log_since "Restored brightness on 1 display(s) (user input)"
   check "the badges let be" log_since "Badge overlay monitoring stopped"
+}
+
+scenario_lock() {
+  # It's unlocked with the VM's password, which GitHub's runner has none of.
+  [[ -f ~/password ]] || { echo "  skipped: no ~/password to unlock the screen with"; return 0; }
+  echo 3 >"$dir/badge"
+  osascript -l JavaScript script/e2e/badge.js "$dir/badge" >/dev/null 2>&1 &
+  echo $! >"$dir/badge.pid"
+
+  step "locked, the screen still shows the badge"
+  click_icon
+  check "on" wait_for 3 log_since "[App] Idleowl turned on"
+  sleep 2 # past the click's own events
+  log_mark
+  check "dimmed" wait_for 20 log_since "Dimmed 1 display(s) to 30%"
+  check "the badge shown" wait_for 5 log_since "showing overlay on 1 display(s)"
+  log_mark
+  lock_screen
+  check "locked" wait_for 10 screen_locked
+  check "seen" wait_for 3 log_since "[App] Screen locked"
+  check "raised" wait_for 3 log_since "Badge overlay raised above the lock screen"
+  check "still dimmed" not_logged_since "Restored brightness"
+  check "moved there too" wait_for 8 log_since "badge overlay at"
+  check "the keep-awake event posted" wait_for 25 log_since "Posted stationary keep-awake mouse event"
+  sleep 1 # past several looks at the idle clock, every 0.25 s
+  check "which doesn't take it away" not_logged_since "Restored brightness"
+
+  step "a key there takes it away, also one typed into the password field"
+  # Once the field has the keyboard, macOS hides what's typed from every app.
+  drive session move $((WW / 2)) $((WH / 2))
+  check "the password field ready" wait_for 10 secure_input
+  log_mark
+  check "raised again" wait_for 20 log_since "Badge overlay raised above the lock screen"
+  check "still ready" secure_input
+  log_mark
+  drive session key $KEY_ESCAPE
+  check "restored" wait_for 5 log_since "Restored brightness on 1 display(s) (user input)"
+  check "the badge gone" log_since "Badge overlay monitoring stopped"
+
+  step "without input it's back, and the mouse takes it away"
+  log_mark
+  check "raised" wait_for 20 log_since "Badge overlay raised above the lock screen"
+  drive session move $((WW / 2)) $((WH / 2))
+  check "restored" wait_for 5 log_since "Restored brightness on 1 display(s) (user input)"
+
+  step "unlocked, Idleowl goes on"
+  log_mark
+  check "unlocked" unlock_screen
+  check "seen" wait_for 3 log_since "[App] Screen unlocked"
 }
 
 scenario_no_brightness() {

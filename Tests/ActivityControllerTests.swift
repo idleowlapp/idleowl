@@ -44,6 +44,7 @@ private enum ActivityControllerTests {
         postsAfterTheChosenInterval()
         retriesAFailedPost()
         fallsBackToTheIdleClock()
+        seesInputOnTheLockScreen()
         observesOnlyWhenNeeded()
         tellsItsOwnEventFromInput()
         print("ActivityControllerTests passed")
@@ -141,6 +142,32 @@ private enum ActivityControllerTests {
         fake.now += 300
         activity.poll()
         precondition(fake.posts == 1, "Nothing is posted without access")
+        activity.stop()
+    }
+
+    private static func seesInputOnTheLockScreen() {
+        let fake = FakeSystem()
+        let activity = ActivityController(defaults: settings(), system: fake.system)
+        var interactions = 0
+        activity.userDidInteract = { interactions += 1 }
+        activity.start()
+        fake.now += 5
+        fake.lastInput = fake.now
+        activity.checkSystemIdleClock()
+        precondition(interactions == 0, "Unlocked, the event monitors see it all")
+
+        activity.isScreenLocked = true
+        fake.now += 5
+        fake.lastInput = fake.now
+        activity.checkSystemIdleClock()
+        precondition(interactions == 1, "Locked, the idle clock tells of keys macOS hides")
+
+        fake.now += 240
+        activity.poll()
+        precondition(fake.posts == 1)
+        fake.now += 5
+        activity.checkSystemIdleClock()
+        precondition(interactions == 1, "The keep-awake event isn't the user's")
         activity.stop()
     }
 

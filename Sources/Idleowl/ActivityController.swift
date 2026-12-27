@@ -66,6 +66,17 @@ final class ActivityController {
         }
     }
 
+    var isScreenLocked = false {
+        didSet {
+            guard isScreenLocked != oldValue else { return }
+            updateObservation()
+        }
+    }
+
+    /// Whether there's input the event monitors don't see: the keyboard's without Accessibility access,
+    /// and what is typed into the lock screen's password field, which macOS keeps from every app.
+    private var needsIdleClock: Bool { isScreenLocked || !system.isTrusted() }
+
     init(defaults: UserDefaults, system: ActivitySystem = ActivitySystem()) {
         self.defaults = defaults
         self.system = system
@@ -152,10 +163,10 @@ final class ActivityController {
             + "(\(Int(location.x)), \(Int(location.y))) after \(Int(idleSeconds)) s of genuine inactivity")
     }
 
-    /// Without Accessibility access the event monitors don't see the keyboard. The system's idle clock
-    /// does, and no keep-awake events are posted then to mislead it.
+    /// The system's idle clock tells of all input, though not what it was. The keep-awake event resets it
+    /// too, which `lastActivity` accounts for.
     func checkSystemIdleClock() {
-        guard !system.isTrusted() else { return }
+        guard needsIdleClock else { return }
         let observedActivity = system.uptime() - system.idleSeconds()
         if observedActivity > lastActivity + Self.idleClockSlack {
             recordUserActivity(at: observedActivity)
@@ -197,7 +208,7 @@ final class ActivityController {
 
         fallbackTimer?.invalidate()
         fallbackTimer = nil
-        if isAwaitingInput, !system.isTrusted() {
+        if isAwaitingInput, needsIdleClock {
             fallbackTimer = .onMain(after: 0.25, repeats: true, tolerance: 0.05) { [weak self] in
                 self?.checkSystemIdleClock()
             }

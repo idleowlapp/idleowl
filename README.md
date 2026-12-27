@@ -60,6 +60,8 @@ The displays don't dim while another app keeps them on, as browsers and players 
 
 While the displays are dimmed, each shows the total of the numbers on the Dock's app icons. It moves every five seconds or so, lets clicks through, follows the Dock, and goes away when there is nothing to count. `99+` counts as at least 99, so with one more the total is `100+`. Badges without a number are ignored.
 
+It also shows above the lock screen, where anyone passing by can read the total. macOS has no public way to do that, so Idleowl uses private functions of its SkyLight framework. On a macOS without them the badge stays under the lock screen, the log says why, and everything else works as before.
+
 ## Log
 
 Idleowl logs what it does, and why, to macOS's unified log, including the names of apps that keep the displays on. Follow it live, or look back; macOS decides how long it keeps the lines:
@@ -104,7 +106,7 @@ The displays' brightness is simulated, as a VM has none to control. `script/e2e/
 The tests don't cover these:
 
 1. **Idle time:** leave the Mac alone for over five minutes. An app that marks you as away doesn't, and the pointer hasn't moved.
-2. **Real displays:** each dims and gets its exact brightness back, also on a volume or brightness key or a trackpad gesture, and one unplugged while dimmed gets it back once reconnected. With several, each has a badge.
+2. **Real displays:** each dims and gets its exact brightness back, also on a volume or brightness key or a trackpad gesture, and one unplugged while dimmed gets it back once reconnected. With several, each has a badge, also on the lock screen.
 3. **Video and calls:** a video in Safari, Chrome, QuickTime Player or VLC, or a call in a browser, puts off dimming. The log names the app.
 4. **Accessibility access:** turned on without it, Idleowl asks for it. Revoked while Idleowl is on, the owl turns orange within about five seconds.
 5. **VoiceOver and keyboard:** the owl offers a Show Settings action, and with keyboard navigation on, Tab reaches every control of the panel.
